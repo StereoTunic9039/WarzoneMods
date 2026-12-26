@@ -1,4 +1,3 @@
-
 require('longtexts')
 
 function Client_PresentSettingsUI(rootParent)
