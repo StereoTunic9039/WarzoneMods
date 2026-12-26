@@ -15,6 +15,7 @@ function Server_AdvanceTurn_Start(game, addNewOrder)
     ActiveReplay = (Mod.PrivateGameData or {}).Replay
     InjectedPending = {}        -- order signature -> how many re-issued copies may still run
     Captured = {}               -- card players' new orders: Captured[playerID][phase] = { rec, ... }
+    ConquestAwarded = {}        -- tostring(PlayerID) -> true once card pieces were given this turn
 end
 
 function Server_AdvanceTurn_Order(game, order, result, skipThisOrder, addNewOrder)
@@ -35,6 +36,7 @@ function Server_AdvanceTurn_Order(game, order, result, skipThisOrder, addNewOrde
             local sig = Signature(rec)
             if (InjectedPending[sig] or 0) > 0 then
                 InjectedPending[sig] = InjectedPending[sig] - 1
+                AwardForConquest(game, order, result, addNewOrder)
             else
                 if pid ~= nil and PlayedCard(ActiveReplay, pid) then
                     local key, phase = tostring(pid), PhaseOf(rec)
@@ -326,6 +328,81 @@ function PlayedCard(replay, playerID)
         if tostring(id) == tostring(playerID) then return true end
     end
     return false
+end
+
+------------------------------------------------------------ card pieces on conquest
+-- The game hands out card pieces for captures in its own end-of-turn pass, which
+-- runs before the orders we re-issue at the end of the replay turn. So we award the
+-- pieces ourselves, once per player, the first time one of their re-issued attacks
+-- captures a territory (like the real rule: it doesn't matter how many they take,
+-- or whether they keep them).
+
+function AwardForConquest(game, order, result, addNewOrder)
+    if order.proxyType ~= 'GameOrderAttackTransfer' then return end
+    local pid = order.PlayerID
+    if ConquestAwarded[tostring(pid)] then return end
+
+    if not (result.IsAttack and result.IsSuccessful) then return end
+    if IsTeammateTerritory(game, pid, order.To) then return end   -- teammates' land doesn't count
+
+    local pieces = RollCardPieces(game)
+    if next(pieces) == nil then return end
+    ConquestAwarded[tostring(pid)] = true
+
+    local event = WL.GameOrderEvent.Create(pid, "Received card pieces for capturing a territory", { pid })
+    event.AddCardPiecesOpt = { [pid] = pieces }
+    addNewOrder(event)
+end
+
+-- Picks this turn's card pieces the way the game does: the "pieces per turn" setting,
+-- with each card's minimum given first and the rest chosen at random by weight.
+function RollCardPieces(game)
+    local settings = game.Settings
+    local pieces, given = {}, 0
+    local weights, totalWeight = {}, 0
+
+    for cardID, cfg in pairs(settings.Cards) do
+        local minimum = cfg.MinimumPiecesPerTurn or 0
+        if minimum > 0 then
+            pieces[cardID] = minimum
+            given = given + minimum
+        end
+        local weight = cfg.Weight or 0
+        if weight > 0 then
+            weights[cardID] = weight
+            totalWeight = totalWeight + weight
+        end
+    end
+
+    -- If the minimums add up to more than the setting, the game raises the total to match.
+    local total = math.max(settings.NumberOfCardsToReceiveEachTurn or 1, given)
+
+    for _ = given + 1, total do
+        if totalWeight <= 0 then break end
+        local roll = math.random() * totalWeight
+        local chosen = nil
+        for cardID, weight in pairs(weights) do
+            chosen = cardID
+            roll = roll - weight
+            if roll <= 0 then break end
+        end
+        pieces[chosen] = (pieces[chosen] or 0) + 1
+    end
+    return pieces
+end
+
+function IsTeammateTerritory(game, pid, territoryID)
+    local territory = game.ServerGame.LatestTurnStanding.Territories[territoryID]
+    if territory == nil then return false end
+
+    local owner = territory.OwnerPlayerID
+    if owner == pid or owner == WL.PlayerID.Neutral then return false end
+
+    local players = game.Game.Players
+    if players[pid] == nil or players[owner] == nil then return false end
+
+    local team1, team2 = players[pid].Team, players[owner].Team
+    return team1 ~= nil and team1 ~= -1 and team1 == team2
 end
 
 ---------------------------------------------------------------------- helpers
