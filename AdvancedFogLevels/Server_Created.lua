@@ -3,6 +3,7 @@ require('Utilities');
 require('consolelog');
 
 function Server_Created(game, settings)
+
     
     local distancesTable = {} -- for every territory, which territories are in range n of it, with n going from 1 to the max visibility
 
@@ -17,12 +18,15 @@ function Server_Created(game, settings)
         }
     end
 
+
+    
     local count = Mod.Settings.ArmyVisibility
     if(Mod.Settings.ColorVisibility ~= -1) then
-        count += Mod.Settings.ColorVisibility
+        count = count + Mod.Settings.ColorVisibility
     end
 
-    for n = 2, count do   -- O(T * C^D) where T is the number of territories, D is the range and C is the avarage connected territories, D is at most 48 and C is usually around 5, so this should be fine
+    maxC =
+    for n = 2, count do   -- O(T * C^D) where T is the number of territories, D is the range and C is the average connected territories, D is at most 48 and C is usually around 5, so this should be fine IT WAS NOT
         for ID1, dist in pairs(distancesTable) do
             local dist_tid_n = {}
             for _, ID2 in ipairs(dist[n-1]) do
@@ -58,7 +62,10 @@ function Server_Created(game, settings)
     ]]--
 
     local publicGameData = Mod.PublicGameData;
-    publicGameData.ArmyCard = {};
+    publicGameData.distancesTable = distancesTable;
     Mod.PublicGameData = publicGameData;
+    tblprint(Mod.PublicGameData)
 end
+
+
 

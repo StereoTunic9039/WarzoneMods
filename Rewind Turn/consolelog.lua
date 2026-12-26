@@ -101,5 +101,11 @@ function numKeys(tbl)
 	return n;
 end
 
-
---      tblprint(...)
+function isIn(table, value)
+	for _, v in ipairs(table) do
+		if v == value then
+			return true
+		end
+	end
+	return false
+end

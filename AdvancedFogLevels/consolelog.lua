@@ -105,14 +105,10 @@ end
 --      tblprint(...)
 
 function isIn(table, value)
-
-	local i = 1 
-	local contains = false
-
-	repeat 
-		if (table[i] == value) then contains = true end 
-		i = i + 1 
-	until(i == #table)
-
-	return contains;
+	for _, v in ipairs(table) do
+			if v == value then
+				return true
+			end
+		end
+		return false
 end

@@ -39,7 +39,10 @@ end
 
 function OurIndex(us)
     local ret = 0;
-    for _,pid in pairs(Mod.PublicGameData.PlayerOrder) do
+    local order = Mod.PublicGameData.PlayerOrder;
+    local head = table.remove(order, 1)
+    order[#order +1] = head
+    for _,pid in pairs(order) do
         if (pid == us) then
             return ret;
         end

@@ -1,47 +1,13 @@
 require("Annotations");
 require('Utilities');
 require('consolelog');
+require('Targets');
 
 ---Server_StartGame
 ---@param game GameServerHook
 ---@param standing GameStanding
 function Server_StartGame(game, standing)
-    local theTargets = {
-        ["18"] = {
-            Message = "You need to control 18 territories, each with 2 armies, to win the game.",
-            --CheckVictory = CheckVictory_Risk18T
-        },
-        ["24"] = {
-            Message = "You need to control 24 territories to win the game.",
-            --CheckVictory = CheckVictory_Risk24T
-        },
-        ["NA&AF"] = {
-            Message = "You need to control North America and Africa to win the game.",
-            --CheckVictory = CheckVictory_NA_AF
-        },
-        ["NA&OC"] = {
-            Message = "You need to control North America and Oceania to win the game.",
-            --CheckVictory = CheckVictory_NA_OC
-        },
-        ["AS&OC"] = {
-            Message = "You need to control Asia and Oceania to win the game.",
-            --CheckVictory = CheckVictory_AS_OC
-        },
-        ["AS&AF"] = {
-            Message = "You need to control Asia and Africa to win the game.",
-            --CheckVictory = CheckVictory_AS_AF
-        },
-        ["EU&SA&"] = {
-            Message = "You need to control Europe, South America and a third continent of your choice to win the game.",
-            --CheckVictory = CheckVictory_EU_SA
-        },
-        ["EU&OC&"] = {
-            Message = "You need to control Europe, Oceania and a third continent of your choice to win the game.",
-            --CheckVictory = CheckVictory_EU_OC
-        }
-    };
 
-    --tblprint(game);
     --When the game starts, take all of the playing players, randomize their order, and store this into Mod.PublicGameData
     --Also, give each player income modifications.
     
@@ -52,37 +18,42 @@ function Server_StartGame(game, standing)
     if game.Map.ID ~= 2 then error("Risiko mod only supports the Small Earth map (for now)."); end
 
     local gameData = Mod.PublicGameData;
+    local PlayerGameData = Mod.PlayerGameData;
+    if PlayerGameData == nil then PlayerGameData = {}; end
 
-    worldMap = {};
-    for tid, terr in pairs(standing.Territories) do
-        worldMap[tid] = {terr.OwnerPlayerID, terr.NumArmies};
-    end
-
-    targets = {"18", "24", "NA&AF", "NA&OC", "AS&OC", "AS&AF", "EU&SA&", "EU&OC&"};
-    for pid, player in pairs(game.Game.PlayingPlayers) do
-        targets[#targets+1] = player.ID;
-        local newT = {
-            Message = "You need to eliminate " .. player.DisplayName(nil, nil) .. " to win the game."
+    
+    for _, player in pairs(game.Game.PlayingPlayers) do
+        newTab = {
+            Message = "YOU need to eliminate " .. player.DisplayName(nil, nil) .. " to win the game.",
+            ID = player.ID
         }
 
-        theTargets[player.ID] = newT;
-    end
+        theObjectives[#theObjectives +1] = newTab;
+    end 
 
     for i = 1, 6 - #game.Game.PlayingPlayers, 1 do
-        targets[#targets+1] = "24";
+        newTab = {
+            Message = "You need to control 24 territories to win the game.",
+            ID = 24
+        }
+
+        theObjectives[#theObjectives +1] = newTab;
     end
 
-    PlayerGameData = Mod.PlayerGameData;
-    for pid, player in pairs(game.Game.PlayingPlayers) do
-        local secretTarget = PlayerGameData[player.ID];
-        if secretTarget == nil then
-            secretTarget = {};
-            local rnd = math.random(#targets);
-            secretTarget.Target = targets[rnd];
-            table.remove(targets, rnd);
-        end
-        PlayerGameData[player.ID] = secretTarget;
+    local rnd = {};
+	for _, Obj in pairs(theObjectives) do
+        rnd[Obj.ID] = math.random();
     end
+	table.sort(theObjectives, function(a,b) return rnd[a.ID] < rnd[b.ID] end);
+
+    local i = 1
+    for pid, _ in pairs(game.Game.PlayingPlayers) do
+        PlayerGameData[pid] = {
+            Target = {theObjectives[i].ID}
+        }
+        i = i + 1
+    end
+
 
     local pids = {};                    --Store all player IDs in a list
     local res = standing.IncomeMods;    --Copy existing income modification so not to wipe them out
@@ -118,9 +89,7 @@ function Server_StartGame(game, standing)
 	table.sort(pids, function(a,b) return rnd[a] < rnd[b] end);
 
     Mod.PlayerGameData = PlayerGameData;
-    gameData.theTargets = theTargets;
 	gameData.PlayerOrder = pids;
-    gameData.WorldMap = worldMap;
 	Mod.PublicGameData = gameData;
     standing.IncomeMods = res;
 end

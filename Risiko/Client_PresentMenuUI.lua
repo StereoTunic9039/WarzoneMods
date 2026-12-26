@@ -1,6 +1,7 @@
 require('Utilities');
 require('consolelog');
 require('Annotations');
+require('Targets');
 
 function Client_PresentMenuUI(rootParent, setMaxSize, setScrollable, game, close)
 	Game = game;
@@ -57,20 +58,25 @@ function Client_PresentMenuUI(rootParent, setMaxSize, setScrollable, game, close
 		UI.CreateLabel(vert).SetText("You do not have any objective as you're not in the game currently.");
     else
         local row2 = UI.CreateHorizontalLayoutGroup(vert);
-        UI.CreateLabel(row2).SetText("Your objective: ")
         local playerObj = Mod.PlayerGameData.Target
-        local theTargets = gameData.theTargets;
-        if playerObj ~= nil and theTargets ~= nil then
-            if theTargets[playerObj] == nil then
-                UI.CreateLabel(vert).SetText("Objective data not found.");
-                return;
-            end
-            local text = theTargets[playerObj].Message or "Objective not found.";
-            UI.CreateLabel(vert).SetText(text);
-            
+        if playerObj == nil then
+            UI.CreateLabel(vert).SetText("Your objective data is not yet available.");
             return;
+        end
+        if #playerObj == 0 then
+            UI.CreateLabel(vert).SetText("You have no objective somehow.");
+            return;
+        end
+        if #playerObj == 1 then
+            UI.CreateLabel(row2).SetText("Your objective: ")
+            text = getMessage(playerObj[1]) or "Objective not found.";
+            UI.CreateLabel(vert).SetText(text);
         else
-            UI.CreateLabel(vert).SetText("yet to be built")
+            UI.CreateLabel(row2).SetText("Your objectives: ")
+            for _, obj in ipairs(playerObj) do
+                text = "1) " .. getMessage(obj) or "Objective not found.";
+                UI.CreateLabel(vert).SetText(text);
+            end
         end
 	end
 end
