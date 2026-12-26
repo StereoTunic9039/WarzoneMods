@@ -4,7 +4,7 @@ require('longtexts')
 local OUR_CARD_TYPE = 'GameOrderPlayCardCustom'
 
 function Server_AdvanceTurn_Start(game, addNewOrder)
-    RewindSnapshot = TakeSnapshot(game.ServerGame.LatestTurnStanding)
+    RewindSnapshot = TakeSnapshot(game.ServerGame.LatestTurnStanding, game.Settings.CommerceGame)
     RewindPlayed = false
     RewindPlayer = nil
     RewindPlayers = {}          -- tostring(PlayerID) -> true, players who played the card
@@ -188,6 +188,28 @@ function Server_AdvanceTurn_End(game, addNewOrder)
 
     for pid, instances in pairs(giveBack) do
         addNewOrder(WL.GameOrderReceiveCard.Create(pid, instances))
+    end
+
+    -- Commerce games: put every player's gold back to its start-of-turn amount, so
+    -- gold gained (or spent) during the undone turn doesn't survive the rewind.
+    if game.Settings.CommerceGame == true and current.Resources ~= nil then
+        local setGold = {}
+        for pid, was in pairs(RewindSnapshot.Gold) do
+            local resources = current.Resources[pid]
+            local now = nil
+            if resources ~= nil then now = resources[WL.ResourceType.Gold] end
+            if now ~= nil and now ~= was then
+                setGold[pid] = { [WL.ResourceType.Gold] = was }
+            end
+        end
+        if next(setGold) ~= nil then
+            local goldEvent = WL.GameOrderEvent.Create(
+                WL.PlayerID.Neutral,
+                "Gold restored to its start-of-turn amount",
+                nil)        -- visible to everyone
+            goldEvent.SetResourceOpt = setGold
+            addNewOrder(goldEvent)
+        end
     end
 end
 
@@ -404,7 +426,7 @@ end
 
 -- Copies everything we need into plain Lua tables so later changes
 -- to the live standing can't affect the snapshot.
-function TakeSnapshot(standing)
+function TakeSnapshot(standing, isCommerce)
     local snap = { Territories = {}, Cards = {} }
 
     for id, t in pairs(standing.Territories) do
@@ -435,6 +457,17 @@ function TakeSnapshot(standing)
             whole[tostring(inst.ID)] = info
         end
         snap.Cards[pid] = { Pieces = pieces, Whole = whole }
+    end
+
+    -- Gold (commerce games only have it)
+    if isCommerce == true then 
+        snap.Gold = {}
+        if standing.Resources ~= nil then
+            for pid, resources in pairs(standing.Resources) do
+                local gold = resources[WL.ResourceType.Gold]
+                if gold ~= nil then snap.Gold[pid] = gold end
+            end
+        end
     end
 
     return snap
