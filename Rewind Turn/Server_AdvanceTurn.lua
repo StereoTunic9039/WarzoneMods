@@ -183,7 +183,6 @@ function Server_AdvanceTurn_End(game, addNewOrder)
                 "",
                 {}        -- invisible to everyone
                 )
-                tblprint({[pid] = instID})
             event.RemoveWholeCardsOpt = {[pid] = instID}
             addNewOrder(event)
         end
