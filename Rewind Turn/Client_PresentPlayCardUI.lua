@@ -1,10 +1,8 @@
-require('longtexts')
-
+require('longtexts')        -- PlayedRewindTurnCard
 function Client_PresentPlayCardUI(game, cardInstance, playCard, closeCardsDialog)
-    local pl = game.Us.ID
-    local player = game.Game.Players[pl]
+    local playerID = game.Us.ID
+    local player = game.Game.Players[playerID]
     local name = player.DisplayName(nil, true)
-    playCard(name .. PlayedRewindTurnCard, "RewindCard_" .. pl, WL.TurnPhase.CardsWearOff)
+    playCard(name .. PlayedRewindTurnCard, "RewindCard_" .. playerID, WL.TurnPhase.CardsWearOff) 
     closeCardsDialog()
 end
-

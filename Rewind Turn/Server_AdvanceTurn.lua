@@ -10,7 +10,6 @@ function Server_AdvanceTurn_Start(game, addNewOrder)
     RewindPlayers = {}          -- tostring(PlayerID) -> true, players who played the card
     RewindCardInstances = {}    -- tostring(CardInstanceID) -> true
     RewindOrderLog = {}
-    TryErrors = {}
 
     ActiveReplay = (Mod.PrivateGameData or {}).Replay
     InjectedPending = {}        -- order signature -> how many re-issued copies may still run
@@ -19,9 +18,8 @@ function Server_AdvanceTurn_Start(game, addNewOrder)
 end
 
 function Server_AdvanceTurn_Order(game, order, result, skipThisOrder, addNewOrder)
-    local isOurCard = order.proxyType == OUR_CARD_TYPE
-        and Mod.Settings ~= nil
-        and Try(function() return order.CustomCardID end) == Mod.Settings.CardID
+    local isOurCard = 
+        order.proxyType == OUR_CARD_TYPE and order.CustomCardID == Mod.Settings.CardID
 
     -- Replay turn. Deploys and moves are never run where they arrive:
     --  * an order that matches one we re-issued (by content) runs once;
@@ -29,7 +27,7 @@ function Server_AdvanceTurn_Order(game, order, result, skipThisOrder, addNewOrde
     --    proper place in the sequence at the end of the turn;
     --  * a locked player's own order is skipped.
     if ActiveReplay ~= nil and not isOurCard and IsPlayerIssued(order) then
-        local pid = Try(function() return order.PlayerID end)
+        local pid = order.PlayerID
         local isMove = order.proxyType == 'GameOrderDeploy' or order.proxyType == 'GameOrderAttackTransfer'
         if isMove then
             local rec = DescribeOrder(order)
@@ -275,26 +273,24 @@ end
 
 
 function BuildOrder(rec, standing)
-    return Try(function()
-        if rec.Type == 'GameOrderDeploy' then
-            return WL.GameOrderDeploy.Create(rec.Player, rec.Armies, rec.To)
-        elseif rec.Type == 'GameOrderAttackTransfer' then
-            -- Special units are stored by ID; look them up on the source territory.
-            local units = {}
-            local from = standing.Territories[rec.From]
-            if from ~= nil and rec.Units ~= nil then
-                for _, unit in pairs(from.NumArmies.SpecialUnits) do
-                    for _, id in ipairs(rec.Units) do
-                        if tostring(unit.ID) == id then table.insert(units, unit) end
-                    end
+    if rec.Type == 'GameOrderDeploy' then
+        return WL.GameOrderDeploy.Create(rec.Player, rec.Armies, rec.To)
+    elseif rec.Type == 'GameOrderAttackTransfer' then
+        -- Special units are stored by ID; look them up on the source territory.
+        local units = {}
+        local from = standing.Territories[rec.From]
+        if from ~= nil and rec.Units ~= nil then
+            for _, unit in pairs(from.NumArmies.SpecialUnits) do
+                for _, id in ipairs(rec.Units) do
+                    if tostring(unit.ID) == id then table.insert(units, unit) end
                 end
             end
-            return WL.GameOrderAttackTransfer.Create(
-                rec.Player, rec.From, rec.To, rec.AttackTransfer,
-                false, WL.Armies.Create(rec.Armies or 0, units), rec.AttackTeammates or false)
         end
-        return nil
-    end)
+        return WL.GameOrderAttackTransfer.Create(
+            rec.Player, rec.From, rec.To, rec.AttackTransfer,
+            false, WL.Armies.Create(rec.Armies or 0, units), rec.AttackTeammates or false)
+    end
+    return nil
 end
 
 -- Clears the replay that was just used, and stores a new one if the card was played.
@@ -329,7 +325,7 @@ function PlayedCard(replay, playerID)
     return false
 end
 
------------------------------------------------------------- card pieces on conquest
+------------------------------------------------------------ Card pieces on conquest
 -- The game hands out card pieces for captures in its own end-of-turn pass, which
 -- runs before the orders we re-issue at the end of the replay turn. So we award the
 -- pieces ourselves, once per player, the first time one of their re-issued attacks
@@ -463,35 +459,28 @@ function StructuresKey(structures)
     return table.concat(keys, ",")
 end
 
--- Reads a field safely: proxy objects can error on fields a given order type lacks.
-function Try(f)
-    return f()
-end
-
 -- Turns an order into a plain table (safe to store in game data).
 function DescribeOrder(order)
     local rec = {
         Type = order.proxyType,
-        Player = Try(function() return order.PlayerID end),
+        Player = order.PlayerID,
     }
     if order.proxyType == 'GameOrderAttackTransfer' then
-        rec.From = Try(function() return order.From end)
-        rec.To = Try(function() return order.To end)
-        rec.Armies = Try(function() return order.NumArmies.NumArmies end)
-        rec.AttackTransfer = Try(function() return order.AttackTransfer end)
-        rec.AttackTeammates = Try(function() return order.AttackTeammates end)
+        rec.From = order.From
+        rec.To = order.To
+        rec.Armies = order.NumArmies.NumArmies
+        rec.AttackTransfer = order.AttackTransfer
+        rec.AttackTeammates = order.AttackTeammates
         local units = {}
-        Try(function()
-            for _, unit in pairs(order.NumArmies.SpecialUnits) do
-                table.insert(units, tostring(unit.ID))
-            end
-        end)
+        for _, unit in pairs(order.NumArmies.SpecialUnits) do
+            table.insert(units, tostring(unit.ID))
+        end
         rec.Units = units
     elseif order.proxyType == 'GameOrderDeploy' then
-        rec.To = Try(function() return order.DeployOn end)
-        rec.Armies = Try(function() return order.NumArmies end)
+        rec.To = order.DeployOn
+        rec.Armies = order.NumArmies
     elseif order.proxyType == OUR_CARD_TYPE then
-        rec.CardID = Try(function() return order.CustomCardID end)
+        rec.CardID = order.CustomCardID
     end
     return rec
 end
@@ -499,7 +488,7 @@ end
 -- Stores this turn's order log. Public if the game creator chose to show it
 -- to everyone, otherwise server-side only.
 function SaveOrderLog(game)
-    local turn = Try(function() return game.Game.NumberOfTurns end)
+    local turn = game.Game.NumberOfTurns
     local entry = { Turn = turn, PlayedBy = RewindPlayer, Orders = RewindOrderLog }
 
     if Mod.Settings ~= nil and Mod.Settings.ShowSavedOrders == false then
