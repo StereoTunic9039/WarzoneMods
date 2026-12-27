@@ -80,12 +80,30 @@ function Server_AdvanceTurn_End(game, addNewOrder)
 
     -- Clears a used-up replay, and/or stores a new one if the card was played.
     if ActiveReplay ~= nil or played then StoreReplay(played) end
+
+    -- Commerce games: the replay turn is a repeat of a turn whose income was already
+    -- paid, so nobody earns income this turn.
+    -- Cancels every player's income for the turn that is ending. Income can never go
+    -- below 0, so a very large negative income mod simply brings it to 0 whatever the
+    -- board looks like at the end of the turn.
+    if RewindPlayed and game.Settings.CommerceGame == true then
+        local mods = {}
+        for pid, _ in pairs(game.Game.Players) do
+            table.insert(mods, WL.IncomeMod.Create(pid, -1000000, "No income on a replay turn"))
+        end
+        addNewOrder(WL.GameOrderEvent.Create(
+            WL.PlayerID.Neutral,
+            "Replay turn: no one earns income",
+            nil,        -- visible to everyone
+            nil,        -- no territory changes
+            nil,        -- no resource changes
+            mods))
+    end
     if not played then return end
 
     SaveOrderLog(game)
 
     local current = game.ServerGame.LatestTurnStanding
-    local refund = Mod.Settings ~= nil and Mod.Settings.RefundCard == true
 
     ---------------------------------------------------------------- territories
     local terrMods = {}
@@ -156,7 +174,7 @@ function Server_AdvanceTurn_End(game, addNewOrder)
 
             local lost = {}
             for key, info in pairs(was.Whole) do
-                if not nowIds[key] and (refund or not RewindCardInstances[key]) then
+                if not (nowIds[key] or RewindCardInstances[key]) then
                     table.insert(lost, MakeInstance(info))
                 end
             end
@@ -296,7 +314,7 @@ end
 
 function BuildOrder(rec, standing)
     if rec.Type == 'GameOrderDeploy' then
-        return WL.GameOrderDeploy.Create(rec.Player, rec.Armies, rec.To)
+        return WL.GameOrderDeploy.Create(rec.Player, rec.Armies, rec.To, false)
     elseif rec.Type == 'GameOrderAttackTransfer' then
         -- Special units are stored by ID; look them up on the source territory.
         local units = {}
